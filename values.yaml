@@ -1,304 +1,222 @@
-# Default values for podinfo.
+# uninstallVPA -- Enabling this flag will remove a vpa installation that was previously managed with this chart. It is considered deprecated and will be removed in a later release.
+uninstallVPA: false
 
-replicaCount: 3
-logLevel: info
-host: #0.0.0.0
-backend: #http://backend-podinfo:9898/echo
-backends: []
+vpa:
+  # vpa.enabled -- If true, the vpa will be installed as a sub-chart
+  enabled: false
+  updater:
+    enabled: false
+
+metrics-server:
+  # metrics-server.enabled -- If true, the metrics-server will be installed as a sub-chart
+  enabled: false
+  apiService:
+    create: true
 
 image:
-  repository: ghcr.io/stefanprodan/podinfo
-  tag: 6.11.0
-  pullPolicy: IfNotPresent
-  pullSecrets: []
+  # image.repository -- Repository for the goldilocks image
+  repository: us-docker.pkg.dev/fairwinds-ops/oss/goldilocks
+  # image.tag -- The goldilocks image tag to use
+  tag: v4.16.5
+  # image.pullPolicy -- imagePullPolicy - Highly recommended to leave this as `Always`
+  pullPolicy: Always
 
-ui:
-  color: "#34577c"
-  message: ""
-  logo: ""
+# imagePullSecrets -- A list of image pull secret names to use
+imagePullSecrets: []
 
-# failure conditions
-faults:
-  delay: false
-  error: false
-  unhealthy: false
-  unready: false
-  testFail: false
-  testTimeout: false
+nameOverride: ""
+fullnameOverride: ""
 
-# Kubernetes Service settings
-service:
+controller:
+  # controller.enabled -- Whether or not to install the controller deployment
   enabled: true
-  annotations: {}
-  additionalLabels: { }
-  type: ClusterIP
-  metricsPort: 9797
-  httpPort: 9898
-  externalPort: 9898
-  grpcPort: 9999
-  grpcService: podinfo
-  nodePort: 31198
-  # the port used to bind the http port to the host
-  # NOTE: requires privileged container with NET_BIND_SERVICE capability -- this is useful for testing
-  # in local clusters such as kind without port forwarding
-  hostPort:
-  # Stable from Kubernetes v1.33+ with a value of PreferClose. Additional values are PreferSameZone and PreferSameNode from v1.34+. Empty string means it's disabled.
-  trafficDistribution: ""
-  externalTrafficPolicy: ""
+  # controller.revisionHistoryLimit -- Number of old replicasets to retain, default is 10, 0 will garbage-collect old replicasets
+  revisionHistoryLimit: 10
+  rbac:
+    # controller.rbac.create -- If set to true, rbac resources will be created for the controller
+    create: true
+    # controller.rbac.enableArgoproj -- If set to true, the clusterrole will give access to argoproj.io resources
+    enableArgoproj: true
+    # controller.rbac.extraRules -- Extra rbac rules for the controller clusterrole
+    extraRules: []
+    # controller.rbac.extraClusterRoleBindings -- A list of ClusterRoles for which ClusterRoleBindings will be created for the ServiceAccount, if enabled
+    extraClusterRoleBindings: []
+  serviceAccount:
+    # controller.serviceAccount.create -- If true, a service account will be created for the controller. If set to false, you must set `controller.serviceAccount.name`
+    create: true
+    # controller.serviceAccount.name -- The name of an existing service account to use for the controller. Combined with `controller.serviceAccount.create`
+    name:
+  # controller.flags -- A map of additional flags to pass to the controller. For monitoring all namespaces out of the box, add the following flag "on-by-default: true"
+  flags: {}
+  # controller.logVerbosity -- Controller log verbosity. Can be set from 1-10 with 10 being extremely verbose
+  logVerbosity: "2"
+  # controller.nodeSelector -- Node selector for the controller pod
+  nodeSelector: {}
+  # controller.tolerations -- Tolerations for the controller pod
+  tolerations: []
+  # controller.affinity -- Affinity for the controller pods
+  affinity: {}
+  # controller.topologySpreadConstraints -- Topology spread constraints for the controller pods
+  topologySpreadConstraints: []
+  # controller.resources -- The resources block for the controller pods
+  resources:
+    limits: {}
+    requests:
+      cpu: 25m
+      memory: 256Mi
+  # controller.podSecurityContext -- Defines the podSecurityContext for the controller pod
+  podSecurityContext:
+    seccompProfile:
+      type: RuntimeDefault
+  # controller.securityContext -- The container securityContext for the controller container
+  securityContext:
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    runAsNonRoot: true
+    runAsUser: 10324
+    capabilities:
+      drop:
+        - ALL
 
-# enable h2c protocol (non-TLS version of HTTP/2)
-h2c:
-  enabled: false
+  deployment:
+    # controller.deployment.extraVolumeMounts -- Extra volume mounts for the controller container
+    extraVolumeMounts: []
+    # controller.deployment.extraVolumes -- Extra volumes for the controller pod
+    extraVolumes: []
+    # controller.deployment.annotations -- Extra annotations for the controller deployment
+    annotations: {}
+    # controller.deployment.additionalLabels -- Extra labels for the controller deployment
+    additionalLabels: {}
 
-# config file settings
-config:
-  # config file path
-  path: ""
-  # config file name
-  name: ""
+    # controller.deployment.podAnnotations -- Extra annotations for the controller pod
+    podAnnotations: {}
 
-# Additional command line arguments to pass to podinfo container
-extraArgs: []
+dashboard:
+  # dashboard.basePath -- Path on which the dashboard is served. Defaults to `/`
+  basePath: null
+  # dashboard.enabled -- If true, the dashboard component will be installed
+  enabled: true
+  # dashboard.revisionHistoryLimit -- Number of old replicasets to retain, default is 10, 0 will garbage-collect old replicasets
+  revisionHistoryLimit: 10
+  # dashboard.replicaCount -- Number of dashboard pods to run
+  replicaCount: 2
+  service:
+    # dashboard.service.type -- The type of the dashboard service
+    type: ClusterIP
+    # dashboard.service.port -- The port to run the dashboard service on
+    port: 80
+    # dashboard.service.annotations -- Extra annotations for the dashboard service
+    annotations: {}
+  # dashboard.flags -- A map of additional flags to pass to the dashboard. For monitoring all namespaces out of the box, add the following flag "on-by-default: true".
+  flags: {}
+  # dashboard.logVerbosity -- Dashboard log verbosity. Can be set from 1-10 with 10 being extremely verbose
+  logVerbosity: "2"
+  # dashboard.excludeContainers -- Container names to exclude from displaying in the Goldilocks dashboard
+  excludeContainers: "linkerd-proxy,istio-proxy"
+  rbac:
+    # dashboard.rbac.create -- If set to true, rbac resources will be created for the dashboard
+    create: true
+    # dashboard.rbac.enableArgoproj -- If set to true, the clusterrole will give access to argoproj.io resources
+    enableArgoproj: true
+    # controller.rbac.extraRules -- Extra rbac rules for the controller clusterrole
+    extraRules: []
+    # controller.rbac.extraClusterRoleBindings -- A list of ClusterRoles for which ClusterRoleBindings will be created for the ServiceAccount, if enabled
+    extraClusterRoleBindings: []
+  serviceAccount:
+    # dashboard.serviceAccount.create -- If true, a service account will be created for the dashboard. If set to false, you must set `dashboard.serviceAccount.name`
+    create: true
+    # dashboard.serviceAccount.name -- The name of an existing service account to use for the controller. Combined with `dashboard.serviceAccount.create`
+    name:
 
-# Extra environment variables for the podinfo container
-extraEnvs: []
-# Example on how to configure extraEnvs
-#  - name: OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
-#    value: "http://otel:4317"
-#  - name: MULTIPLE_VALUES
-#    value: TEST
+  deployment:
+    # dashboard.deployment.annotations -- Extra annotations for the dashboard deployment
+    annotations: {}
+    # dashboard.deployment.additionalLabels -- Extra labels for the dashboard deployment
+    additionalLabels: {}
+    # dashboard.deployment.extraVolumeMounts -- Extra volume mounts for the dashboard container
+    extraVolumeMounts: []
+    # dashboard.deployment.extraVolumes -- Extra volumes for the dashboard pod
+    extraVolumes: []
 
-# enable tls on the podinfo service
-tls:
-  enabled: false
-  # the name of the secret used to mount the certificate key pair
-  secretName:
-  # the path where the certificate key pair will be mounted
-  certPath: /data/cert
-  # the port used to host the tls endpoint on the service
-  port: 9899
-  # the port used to bind the tls port to the host
-  # NOTE: requires privileged container with NET_BIND_SERVICE capability -- this is useful for testing
-  # in local clusters such as kind without port forwarding
-  hostPort:
+    # dashboard.deployment.podAnnotations -- Extra annotations for the dashboard pod
+    podAnnotations: {}
 
-# create a certificate manager certificate (cert-manager required)
-certificate:
-  create: false
-  # the issuer used to issue the certificate
-  issuerRef:
-    kind: ClusterIssuer
-    name: self-signed
-  # the hostname / subject alternative names for the certificate
-  dnsNames:
-    - podinfo
+  ingress:
+    # dashboard.ingress.enabled -- Enables an ingress object for the dashboard.
+    enabled: false
 
-# Helm hooks (for testing purposes)
-hooks:
-  preInstall:
-    job:
-      enabled: false
-      hookDeletePolicy: hook-succeeded,hook-failed
-      ttlSecondsAfterFinished:
-      sleepSeconds:
-      exitCode: 0
-  postInstall:
-    job:
-      enabled: false
-      hookDeletePolicy: hook-succeeded,hook-failed
-      ttlSecondsAfterFinished:
-      sleepSeconds:
-      exitCode: 0
-  preDelete:
-    job:
-      enabled: false
-      hookDeletePolicy: hook-succeeded,hook-failed
-      ttlSecondsAfterFinished:
-      sleepSeconds:
-      exitCode: 0
-  postDelete:
-    job:
-      enabled: false
-      hookDeletePolicy: hook-succeeded,hook-failed
-      ttlSecondsAfterFinished:
-      sleepSeconds:
-      exitCode: 0
-  preUpgrade:
-    job:
-      enabled: false
-      hookDeletePolicy: hook-succeeded,hook-failed
-      ttlSecondsAfterFinished:
-      sleepSeconds:
-      exitCode: 0
-  postUpgrade:
-    job:
-      enabled: false
-      hookDeletePolicy: hook-succeeded,hook-failed
-      ttlSecondsAfterFinished:
-      sleepSeconds:
-      exitCode: 0
-  preRollback:
-    job:
-      enabled: false
-      hookDeletePolicy: hook-succeeded,hook-failed
-      ttlSecondsAfterFinished:
-      sleepSeconds:
-      exitCode: 0
-  postRollback:
-    job:
-      enabled: True
-      hookDeletePolicy: hook-succeeded,hook-failed
-      ttlSecondsAfterFinished:
-      sleepSeconds:
-      exitCode: 0
+    # dashboard.ingress.ingressClassName -- From Kubernetes 1.18+ this field is supported in case your ingress controller supports it. When set, you do not need to add the ingress class as annotation.
+    ingressClassName:
+    annotations: {}
+      # kubernetes.io/ingress.class: nginx
+      # kubernetes.io/tls-acme: "true"
+    hosts:
+      - host: chart-example.local
+        paths:
+          - path: /
+            type: ImplementationSpecific
 
-# metrics-server add-on required
-hpa:
-  enabled: false
-  maxReplicas: 10
-  # average total CPU usage per pod (1-100)
-  cpu:
-  # average memory usage per pod (100Mi-1Gi)
-  memory:
-  # average http requests per second per pod (k8s-prometheus-adapter)
-  requests:
+    tls: []
+    #  - secretName: chart-example-tls
+    #    hosts:
+    #      - chart-example.local
 
-# Redis address in the format tcp://<host>:<port>
-cache: ""
-# Redis deployment
-redis:
-  enabled: false
-  repository: docker.io/redis
-  tag: 8.6.1
-  imagePullSecrets: []
+  healthCheckPolicy:
+    # dashboard.healthCheckPolicy.enabled -- Enables a GKE HealthCheckPolicy for the dashboard service. Only applicable when using GKE Gateway API (httpRoute.enabled: true). Required because the dashboard returns 301 on `/`, which GKE LB treats as unhealthy.
+    enabled: false
+    # dashboard.healthCheckPolicy.requestPath -- The path the GKE load balancer health check will use
+    requestPath: /health
+    # dashboard.healthCheckPolicy.checkIntervalSec -- How often (in seconds) to send a health check
+    # checkIntervalSec: 15
+    # dashboard.healthCheckPolicy.timeoutSec -- How long (in seconds) to wait before claiming failure
+    # timeoutSec: 15
+    # dashboard.healthCheckPolicy.healthyThreshold -- Number of consecutive successes before considering healthy
+    # healthyThreshold: 1
+    # dashboard.healthCheckPolicy.unhealthyThreshold -- Number of consecutive failures before considering unhealthy
+    # unhealthyThreshold: 2
 
-serviceAccount:
-  # Specifies whether a service account should be created
-  enabled: false
-  # The name of the service account to use.
-  # If not set and create is true, a name is generated using the fullname template
-  name:
-  # List of image pull secrets if pulling from private registries
-  imagePullSecrets: []
+  httpRoute:
+    # dashboard.httpRoute.enabled -- Enables an HTTPRoute object for the dashboard (Gateway API).
+    enabled: false
+    # dashboard.httpRoute.annotations -- Extra annotations for the HTTPRoute
+    annotations: {}
+    # dashboard.httpRoute.labels -- Extra labels for the HTTPRoute
+    labels: {}
+    # dashboard.httpRoute.parentRefs -- Parent references for the HTTPRoute (required when enabled)
+    parentRefs: []
+      # - name: gateway
+      #   namespace: gateway-namespace
+      #   sectionName: https
+    # dashboard.httpRoute.hostnames -- Hostnames for the HTTPRoute
+    hostnames: []
+      # - chart-example.local
+    # dashboard.httpRoute.matches -- Matching rules for the HTTPRoute
+    matches:
+      - path:
+          type: PathPrefix
+          value: /
 
-# set container security context
-securityContext: {}
-
-# set pod security context
-podSecurityContext: {}
-
-# -- Expose the service via Kubernetes Ingress
-# Requires an Ingress controller
-# Docs https://kubernetes.io/docs/concepts/services-networking/ingress/
-ingress:
-  enabled: false
-  className: ""
-  additionalLabels: {}
-  annotations: {}
-    # kubernetes.io/ingress.class: nginx
-    # kubernetes.io/tls-acme: "true"
-  hosts:
-    - host: podinfo.local
-      paths:
-        - path: /
-          pathType: ImplementationSpecific
-  tls: []
-  #  - secretName: chart-example-tls
-  #    hosts:
-  #      - chart-example.local
-
-# -- Expose the service via Gateway HTTPRoute
-# Requires a Gateway controller
-# Docs https://gateway-api.sigs.k8s.io/guides/
-httpRoute:
-  # HTTPRoute enabled.
-  enabled: false
-  # Add additional labels to the HTTPRoute.
-  additionalLabels: {}
-  # HTTPRoute annotations.
-  annotations: {}
-  # Which Gateways this Route is attached to.
-  parentRefs:
-    - name: gateway
-      sectionName: http
-      # namespace: default
-  # Hostnames matching HTTP header.
-  hostnames:
-    - podinfo.local
-  # List of rules and filters applied.
-  rules:
-    - matches:
-        - path:
-            type: PathPrefix
-            value: /
-
-# -- Expose the gRPC service via Gateway GRPCRoute
-# Requires a Gateway controller with GRPCRoute support
-# Docs https://gateway-api.sigs.k8s.io/guides/grpc-routing/
-grpcRoute:
-  # GRPCRoute enabled.
-  enabled: false
-  # Add additional labels to the GRPCRoute.
-  additionalLabels: {}
-  # GRPCRoute annotations.
-  annotations: {}
-  # Which Gateways this Route is attached to.
-  parentRefs:
-    - name: gateway
-      sectionName: http
-      # namespace: default
-  # Hostnames matching HTTP header.
-  hostnames:
-    - podinfo.local
-  # List of rules applied.
-  rules:
-    - {}
-
-# create Prometheus Operator monitor
-serviceMonitor:
-  enabled: false
-  interval: 15s
-  additionalLabels: {}
-
-resources:
-  limits:
-  requests:
-    cpu: 1m
-    memory: 16Mi
-
-nodeSelector: {}
-
-tolerations: []
-
-affinity: {}
-
-podAnnotations: {}
-
-# https://kubernetes.io/docs/concepts/workloads/pods/pod-topology-spread-constraints/
-topologySpreadConstraints: []
-
-# Disruption budget will be configured only when the replicaCount is greater than 1
-podDisruptionBudget: {}
-#  maxUnavailable: 1
-
-# https://kubernetes.io/docs/concepts/workloads/pods/pod-lifecycle#container-probes
-probes:
-  readiness:
-    initialDelaySeconds: 1
-    timeoutSeconds: 5
-    failureThreshold: 3
-    successThreshold: 1
-    periodSeconds: 10
-  liveness:
-    initialDelaySeconds: 1
-    timeoutSeconds: 5
-    failureThreshold: 3
-    successThreshold: 1
-    periodSeconds: 10
-  startup:
-    enable: false
-    initialDelaySeconds: 10
-    timeoutSeconds: 5
-    failureThreshold: 20
-    successThreshold: 1
-    periodSeconds: 10
+  # dashboard.resources -- A resources block for the dashboard.
+  resources:
+    limits: {}
+    requests:
+      cpu: 25m
+      memory: 256Mi
+  # dashboard.podSecurityContext -- Defines the podSecurityContext for the dashboard pod
+  podSecurityContext:
+    seccompProfile:
+      type: RuntimeDefault
+  # dashboard.securityContext -- The container securityContext for the dashboard container
+  securityContext:
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    runAsNonRoot: true
+    runAsUser: 10324
+    capabilities:
+      drop:
+        - ALL
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+  # dashboard.topologySpreadConstraints -- Topology spread constraints for the dashboard pods
+  topologySpreadConstraints: []
