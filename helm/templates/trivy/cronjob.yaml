@@ -1,0 +1,89 @@
+{{- if .Values.trivy.enabled -}}
+{{- $_ := set . "Label" "trivy" }}
+{{- $_ := set . "Config" .Values.trivy }}
+{{- include "cronjob" . }}
+spec:
+  {{ include "cronjob-spec" . | nindent 2 | trim }}
+  jobTemplate:
+    spec:
+      {{ include "job-spec" . | nindent 6 | trim }}
+      template:
+        {{ include "job-spec-metadata" . | nindent 8 | trim }}
+        spec:
+          {{ include "job-template-spec" . | indent 10 | trim }}
+          - name: tmp
+            emptyDir: {}
+          - name: vartmp
+            emptyDir: {}
+          {{ with .Values.trivy.privateImages.dockerConfigSecret }}
+          - name: dockerconfig
+            secret:
+              secretName: {{ . }}
+          {{ end }}
+          containers:
+          - {{ include "container-spec" . | indent 12 | trim }}
+            - name: vartmp
+              mountPath: /var/tmp
+            - name: tmp
+              mountPath: /tmp
+            {{ with .Values.trivy.privateImages.dockerConfigSecret }}
+            - name: dockerconfig
+              mountPath: /.docker/
+            {{ end }}
+            command:
+              - "./report.sh"
+            env:
+            {{ include "proxy-env-spec" . | indent 12 | trim }}
+            {{ include "log-level-env-spec" (list . (index .Values "trivy" "logLevel")) | indent 12 | trim }}
+            {{ include "ssl-cert-file-env-spec" . | indent 12 }}
+            {{- range $key, $value := .Values.trivy.env }}
+            - name: {{ $key }}
+              value: {{ $value | quote }}
+            {{- end }}
+            - name: FAIRWINDS_INSIGHTS_HOST
+              value: {{ .Values.insights.host | quote }}
+            - name: FAIRWINDS_ORG
+              value: {{ .Values.insights.organization | quote }}
+            - name: FAIRWINDS_CLUSTER
+              value: {{ .Values.insights.cluster | quote }}
+            - name: FAIRWINDS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  {{ if .Values.insights.tokenSecretName -}}
+                  name: {{ .Values.insights.tokenSecretName }}
+                  {{ else -}}
+                  name: {{ include "insights-agent.fullname" . }}-token
+                  {{ end -}}
+                  key: token
+            {{ if .Values.trivy.insecureSSL }}
+            - name: TRIVY_INSECURE
+              value: "true"
+            {{ end }}
+            {{- if .Values.trivy.server.serverUrl }}
+            - name: TRIVY_SERVER_URL
+              value: {{ .Values.trivy.server.serverUrl }}
+            {{- end }}
+            - name: TRIVY_CACHE_DIR
+              value: /var/tmp
+            - name: MAX_SCANS
+              value: {{ .Values.trivy.maxScansPerRun | quote }}
+            - name: IGNORE_UNFIXED
+              value: {{ .Values.trivy.ignoreUnfixed | quote }}
+            - name: MAX_CONCURRENT_SCANS
+              value: {{ .Values.trivy.maxConcurrentScans | quote }}
+            {{- if .Values.trivy.namespaceBlocklist }}
+            - name: NAMESPACE_BLOCKLIST
+              value: {{ join "," ( concat .Values.trivy.namespaceBlacklist .Values.trivy.namespaceBlocklist ) | lower }}
+            {{- else }}
+            - name: NAMESPACE_BLOCKLIST
+              value: {{ join "," .Values.trivy.namespaceBlacklist | lower }}
+            {{- end }}
+            - name: NAMESPACE_ALLOWLIST
+              value: {{ join "," .Values.trivy.namespaceAllowlist | lower }}
+            - name: SERVICE_ACCOUNT_ANNOTATIONS
+              value: >
+                {{- $annotations := .Values.trivy.serviceAccount.annotations }}
+                {{ $annotations | toJson }}
+            {{ include "security-context" . | indent 12 | trim }}
+          {{ include "uploaderContainer" . | indent 10 | trim }}
+{{- end -}}

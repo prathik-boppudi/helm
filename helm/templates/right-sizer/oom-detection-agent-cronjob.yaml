@@ -1,0 +1,24 @@
+{{- if (and (index .Values "right-sizer" "enabled") (index .Values "right-sizer" "oom-detection" "enabled")) -}}
+{{- $_ := set . "Label" "right-sizer" }}
+{{- $_ := set . "Config" (index .Values "right-sizer" "oom-detection") }}
+{{- include "cronjob" . }}
+spec:
+  {{ include "cronjob-spec" . | nindent 2 | trim }}
+  jobTemplate:
+    spec:
+      {{ include "job-spec" . | nindent 6 | trim }}
+      template:
+        {{ include "job-spec-metadata" . | nindent 8 | trim }}
+        spec:
+          {{ include "job-template-spec" . | indent 10 | trim }}
+          volumes:
+          - name:       output
+            configMap:
+              name: {{ (index .Values "right-sizer" "oom-detection" "stateconfigmapname")}}
+              items:
+              - key: report
+                path: right-sizer.json
+          {{ include "ssl-cert-file-volume-spec" . | indent 10 }}
+          containers:
+          {{ include "uploaderContainer" . | indent 10 | trim }}
+{{- end -}}

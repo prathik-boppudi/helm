@@ -1,0 +1,44 @@
+{{ if hasKey .Values  "kubehunter" }}
+{{ fail "kubehunter has been renamed to kube-hunter in version 2.0. See breaking changes at https://github.com/FairwindsOps/charts/blob/master/stable/insights-agent/README.md" }}
+{{ end }}
+{{- if (index .Values "kube-hunter" "enabled") -}}
+{{- $_ := set . "Label" "kube-hunter" }}
+{{- $_ := set . "Config" (index .Values "kube-hunter") }}
+{{- include "cronjob" . }}
+    polaris.fairwinds.com/insecureCapabilities-exempt: "true"
+spec:
+  {{ include "cronjob-spec" . | nindent 2 | trim }}
+  jobTemplate:
+    spec:
+      {{ include "job-spec" . | nindent 6 | trim }}
+      template:
+        {{ include "job-spec-metadata" . | nindent 8 | trim }}
+        spec:
+          {{ include "job-template-spec" . | indent 10 | trim }}
+          - name: tmp
+            emptyDir: {}
+          hostPID: true
+          containers:
+          - {{ include "container-spec" . | indent 12 | trim }}
+            - name: tmp
+              mountPath: /tmp
+            command:
+              - /bin/sh
+              - -c
+              - |
+                kube-hunter \
+                  --pod \
+                  --log {{ (index .Values "kube-hunter" "logLevel") }} \
+                  --report json \
+                  --statistics \
+                > /output/kube-hunter-tmp.json \
+                && mv /output/kube-hunter-tmp.json /output/kube-hunter.json
+            securityContext:
+              readOnlyRootFilesystem: true
+              allowPrivilegeEscalation: false
+              privileged: false
+            env:
+            {{ include "proxy-env-spec" . | indent 12 | trim }}
+            {{ include "ssl-cert-file-env-spec" . | indent 12 | trim }}
+          {{ include "uploaderContainer" . | indent 10 | trim }}
+{{- end -}}

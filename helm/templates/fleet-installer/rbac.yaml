@@ -1,0 +1,34 @@
+{{- if .Values.fleetInstall -}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "insights-agent.fullname" . }}-fleet-installer
+  labels:
+    app: insights-agent
+---
+kind: Role
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: {{ include "insights-agent.fullname" . }}-fleet-installer
+  labels:
+    app: insights-agent
+rules:
+- apiGroups: [""]
+  resources: ["secrets"]
+  verbs: ["create", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "insights-agent.fullname" . }}-fleet-installer
+  labels:
+    app: insights-agent
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "insights-agent.fullname" . }}-fleet-installer
+subjects:
+- kind: ServiceAccount
+  name: {{ include "insights-agent.fullname" . }}-fleet-installer
+  namespace: {{ .Release.Namespace }}
+{{- end }}
